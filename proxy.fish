@@ -1,5 +1,5 @@
 #!/usr/bin/fish
-# v1.08.202606
+# v1.08.202612
 
 set script_dir (dirname (status --current-filename))
 function download_subs
@@ -30,8 +30,7 @@ end
 ## Optional: prefer to run shadowsocks in native implementation
 type -q ss-local ; and set ss ss-local ; or set ss sslocal
 function vconfig_ss_available
-    type -q $ss ; and type -q jq; and grep 'protocol"[: ]*"shadowsocks' $argv[1]
-    return $status
+    type -q $ss; and type -q jq; and jq -e '.outbounds[0].protocol == "shadowsocks" and ([.outbounds[]? | select(.protocol == "shadowsocks")] | length == 1)' "$argv[1]" > /dev/null
 end
 function vconfig_run_ss
     set config $argv[1]
@@ -83,7 +82,8 @@ function help2
     echo "Node list from subscription cache file:"
     grep -o "^[^ ]* " $cache_file 2>/dev/null
     if test -f $cache_file
-        echo "To flush cache, delete the cache_file $cache_file and run 'proxy.fish dummy'"
+        echo "To flush cache:"
+        echo "    rm -f $cache_file ; proxy.fish dummy"
     else
         echo "*** before first run: set env SUB_URLS, and flush cache with 'proxy.fish dummy'. Example:"
         echo "    export SUB_URLS='https://example.com/sub/api?key=12345 https://backup.com/dumb?user=trump' # bash"
@@ -125,6 +125,7 @@ else
 end
 
 if vconfig_ss_available $vconfig_path
+    echo "Using native shadowsocks impl... ($ss)"
     vconfig_run_ss $vconfig_path $port
 else
     vconfig_run_v $vconfig_path

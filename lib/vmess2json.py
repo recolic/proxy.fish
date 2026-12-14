@@ -294,15 +294,30 @@ def _decode_if_b64_encoded(text):
     return base64.b64decode(text).decode()
 
 def parseLink(link):
-    if link.startswith(ssscheme):
+    if link.startswith("v2json-raw://"):
+        return parseRaw(link)
+    elif link.startswith(ssscheme):
         return parseSs(link)
     elif link.startswith(vmscheme):
         return parseVmess(link)
     elif link.startswith(vlscheme):
         return parseVless(link)
     else:
-        print("ERROR: This script supports only vmess://(N/NG) and ss:// links")
+        print("ERROR: This script supports vmess://, vless://, ss:// and v2json-raw:// links")
         return None
+
+def parseRaw(link):
+    prefix = "v2json-raw://v1/"
+    if not link.startswith(prefix):
+        raise ValueError("Unsupported v2json-raw version")
+    payload, _, name = link[len(prefix):].partition("#")
+    text = base64.b64decode(payload + "=" * (-len(payload) % 4), validate=True).decode("utf-8-sig").lstrip()
+    while text.startswith("//"):
+        text = text.partition("\n")[2].lstrip()
+    config = json.loads(text)
+    config.setdefault("log", load_TPL("CLIENT")["log"])
+    config.setdefault("inbounds", [])
+    return {"v": "2", "ps": urllib.parse.unquote(name) or "v2json-raw", "add": "", "port": "", "net": "", "protocol": "v2json-raw", "config": config}
 
 def parseSs(sslink):
     RETOBJ = {
@@ -543,6 +558,8 @@ def fill_quic(_c, _v):
     return _c
 
 def vmess2client(_t, _v):
+    if _v["protocol"] == "v2json-raw":
+        return _v["config"]
     _net = _v["net"]
     _protocol = _v["protocol"]
     _type = _v["type"]
@@ -724,9 +741,10 @@ def select_multiple(lines):
             print("[{}] - {}".format(i+1, item["ps"]))
         print()
 
-    if not sys.stdin.isatty() and os.path.exists('/dev/tty'):
-        sys.stdin.close()
-        sys.stdin = open('/dev/tty', 'r')
+    # recolic bugfix: crash in non-tty env
+    #if not sys.stdin.isatty() and os.path.exists('/dev/tty'):
+    #    sys.stdin.close()
+    #    sys.stdin = open('/dev/tty', 'r')
 
     if len(vmesses) == 1:
         idx = 0
